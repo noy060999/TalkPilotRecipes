@@ -1,0 +1,58 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: talkpilot-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  api:
+    build: .
+    container_name: talkpilot-api
+    command: node backend/server.js
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=${NODE_ENV}
+      - PORT=${PORT}
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - QUEUE_PREFETCH=${QUEUE_PREFETCH}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL}
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN}
+      - THEMEALDB_BASE_URL=${THEMEALDB_BASE_URL}
+    depends_on:
+      - rabbitmq
+
+  worker:
+    build: .
+    container_name: talkpilot-worker
+    command: node backend/worker.js
+    environment:
+      - NODE_ENV=${NODE_ENV}
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - QUEUE_PREFETCH=${QUEUE_PREFETCH}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL}
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN}
+      - THEMEALDB_BASE_URL=${THEMEALDB_BASE_URL}
+    depends_on:
+      - rabbitmq
+
+  frontend:
+    image: node:20-alpine
+    container_name: talkpilot-frontend
+    working_dir: /app/frontend
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/frontend/node_modules
+    environment:
+      - VITE_API_PROXY_TARGET=http://api:3000
+    depends_on:
+      - api
